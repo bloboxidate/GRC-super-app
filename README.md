@@ -97,6 +97,32 @@ Four containers: `web` (nginx serving the built app and forwarding `/api`), `bac
 | Hosam | `hosam` | spoc |
 | Dev Employee | `employee` | requester |
 
+### Keycloak groups and accounts (dummy data for development)
+
+A Keycloak **group** gives people a role without assigning it to each person: each group carries one realm role, members inherit it, and it appears in their sign-in token. The tool reads the role from the token and never looks at the group name. With several roles the strongest wins; someone with none is a requester.
+
+| Group | Role | What its members can do in the tool |
+|---|---|---|
+| **Managers** | `manager` | See everything and assign anyone; move people between demand types, manage demand types and holidays; company-wide KPIs and the weekly CXO report |
+| **Demand managers** | `demand_manager` | Handle one demand type (for example ETISALAT): see its projects, assign people on its team, work projects themselves, see its statistics and CXO report, manage the SPOCs of their type |
+| **SPOCs** | `spoc` | Work the requests assigned to them on the board; their own statistics and CXO report |
+| **Auditors** | `auditor` | Read-only across the company: every request, its messages (including internal notes) and files, the KPIs and the CXO report. Change nothing |
+| **Requesters** | `requester` | Submit firewall access requests and reply about their own. Also the default for anyone with no group |
+
+Groups give only the **role**. The **demand type** (which team someone is on) is not in Keycloak: a Manager sets it on the tool's Team page, and a demand manager or SPOC cannot be assigned work until it is set.
+
+**Accounts in the realm file** (all dummy data; each has the temporary password `ChangeMe-2026`, which Keycloak makes them change at first sign-in; Keycloak admin console: `admin` / `admin-dev-password`):
+
+| Username | Name | Group | Role |
+|---|---|---|---|
+| `ahmed.abdelaziz` | Ahmed Abdelaziz | Managers | Manager |
+| `khaled.battah` | Khaled Battah | Demand managers | Demand manager |
+| `salma.genena` | Salma Genena | Demand managers | Demand manager |
+| `hosam` | Hosam | SPOCs | SPOC |
+| `employee` | Dev Employee | Requesters | Requester |
+
+**Adding a person:** open the admin console, switch to the **`grc`** realm (it opens on `master`, the wrong one), Users, create or pick the person, Groups, Join Group. They appear in the tool at their first sign-in; a role change reaches the tool within about 5 minutes (token lifetime). Then a Manager sets their demand type on the Team page. The realm file is imported only the first time (when the realm does not exist); later changes are made in the admin console, or run `docker compose down -v` to start over. Its first import with groups has not been exercised since the groups were added.
+
 A person appears in the tool at their first sign-in. If the database already has an account with the same username (for example from the seed copy) they are linked to it, keeping their requests and demand type; otherwise a new account is created. This link-by-username is safe only because **self-registration is off** in the realm: keep it off. The **demand type** (the team) is not in Keycloak: the Manager sets it on the Team page. The Team page no longer creates accounts, resets passwords or changes roles in this mode (Keycloak does).
 
 Addresses and passwords are set with environment variables read by compose (`KEYCLOAK_PUBLIC_URL`, `APP_URL`, `KEYCLOAK_ADMIN_PASSWORD`, `KEYCLOAK_DB_PASSWORD`; defaults suit this computer). If you change the tool's address, add it to the `sr-tool` client's redirect URIs and web origins in Keycloak. This is a local setup (`start-dev`, plain http, ports bound to `127.0.0.1`); for a real deployment put both behind HTTPS and use `start` instead.
