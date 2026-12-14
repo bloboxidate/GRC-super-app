@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.db
+node_modules/
+dist/
+.env
+backend/uploads/
+.playwright-mcp/
+.claude/
+*.log

@@ -1,0 +1,134 @@
+﻿{
+  "realm": "grc",
+  "displayName": "Assign me a SPOC",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "registrationEmailAsUsername": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "editUsernameAllowed": false,
+  "rememberMe": false,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "maxFailureWaitSeconds": 900,
+  "passwordPolicy": "length(10) and digits(1)",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 28800,
+  "ssoSessionMaxLifespan": 36000,
+  "roles": {
+    "realm": [
+      { "name": "requester", "description": "Can submit and follow their own requests (also what anyone without a role is)" },
+      { "name": "spoc", "description": "Works the requests assigned to them" },
+      { "name": "demand_manager", "description": "Assigns the SPOCs of their demand type and works its projects" },
+      { "name": "manager", "description": "Everything: all demand types, accounts' demand types, KPIs and the CXO update" },
+      { "name": "auditor", "description": "Read-only, company-wide" }
+    ]
+  },
+  "groups": [
+    { "name": "Managers", "realmRoles": ["manager"] },
+    { "name": "Demand managers", "realmRoles": ["demand_manager"] },
+    { "name": "SPOCs", "realmRoles": ["spoc"] },
+    { "name": "Auditors", "realmRoles": ["auditor"] },
+    { "name": "Requesters", "realmRoles": ["requester"] }
+  ],
+  "scopeMappings": [
+    { "client": "sr-tool", "roles": ["requester", "spoc", "demand_manager", "manager", "auditor"] }
+  ],
+  "requiredActions": [
+    { "alias": "UPDATE_PASSWORD", "name": "Update Password", "providerId": "UPDATE_PASSWORD", "enabled": true, "defaultAction": false, "priority": 30, "config": {} },
+    { "alias": "UPDATE_PROFILE", "name": "Update Profile", "providerId": "UPDATE_PROFILE", "enabled": true, "defaultAction": false, "priority": 40, "config": {} },
+    { "alias": "VERIFY_EMAIL", "name": "Verify Email", "providerId": "VERIFY_EMAIL", "enabled": true, "defaultAction": false, "priority": 50, "config": {} },
+    { "alias": "CONFIGURE_TOTP", "name": "Configure OTP", "providerId": "CONFIGURE_TOTP", "enabled": true, "defaultAction": false, "priority": 10, "config": {} },
+    {
+      "alias": "VERIFY_PROFILE",
+      "name": "Verify Profile",
+      "providerId": "VERIFY_PROFILE",
+      "enabled": false,
+      "defaultAction": false,
+      "priority": 90,
+      "config": {}
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "sr-tool",
+      "name": "Assign me a SPOC",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "rootUrl": "http://localhost:8081",
+      "baseUrl": "/",
+      "redirectUris": ["http://localhost:8081/*", "http://localhost:5173/*"],
+      "webOrigins": ["http://localhost:8081", "http://localhost:5173"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:8081/*##http://localhost:5173/*"
+      },
+      "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "email", "basic"],
+      "optionalClientScopes": []
+    }
+  ],
+  "users": [
+    {
+      "username": "ahmed.abdelaziz",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Ahmed",
+      "lastName": "Abdelaziz",
+      "email": "ahmed.abdelaziz@company.example",
+      "credentials": [{ "type": "password", "value": "ChangeMe-2026", "temporary": true }],
+      "requiredActions": ["UPDATE_PASSWORD"],
+      "groups": ["/Managers"]
+    },
+    {
+      "username": "khaled.battah",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Khaled",
+      "lastName": "Battah",
+      "email": "khaled.battah@company.example",
+      "credentials": [{ "type": "password", "value": "ChangeMe-2026", "temporary": true }],
+      "requiredActions": ["UPDATE_PASSWORD"],
+      "groups": ["/Demand managers"]
+    },
+    {
+      "username": "salma.genena",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Salma",
+      "lastName": "Genena",
+      "email": "salma.genena@company.example",
+      "credentials": [{ "type": "password", "value": "ChangeMe-2026", "temporary": true }],
+      "requiredActions": ["UPDATE_PASSWORD"],
+      "groups": ["/Demand managers"]
+    },
+    {
+      "username": "hosam",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Hosam",
+      "email": "hosam@company.example",
+      "credentials": [{ "type": "password", "value": "ChangeMe-2026", "temporary": true }],
+      "requiredActions": ["UPDATE_PASSWORD"],
+      "groups": ["/SPOCs"]
+    },
+    {
+      "username": "employee",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Dev",
+      "lastName": "Employee",
+      "email": "employee@company.example",
+      "credentials": [{ "type": "password", "value": "ChangeMe-2026", "temporary": true }],
+      "requiredActions": ["UPDATE_PASSWORD"],
+      "groups": ["/Requesters"]
+    }
+  ]
+}

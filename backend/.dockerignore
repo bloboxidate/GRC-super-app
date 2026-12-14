@@ -1,0 +1,11 @@
+# Nothing from here may end up in the image: the real database, uploads and the local virtualenv.
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+*.db
+*.db-*
+uploads
+tests
+.env
+.env.*

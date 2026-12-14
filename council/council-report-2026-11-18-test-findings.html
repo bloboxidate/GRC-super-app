@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Council report: test findings, 18 Nov 2026</title>
+<style>
+  :root { --fg:#1d1a22; --muted:#625b6b; --line:#e4dfe8; --panel:#f6f3f8; --red:#c4000f; --ok:#0d7a4a; --warn:#8a5300; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#fff; color:var(--fg); font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:40px 16px 64px; }
+  main { max-width: 52rem; margin: 0 auto; display:flex; flex-direction:column; gap:2rem; }
+  h1 { font-size:1.7rem; line-height:1.2; margin:0 0 .4rem; }
+  h2 { font-size:1.15rem; margin:0 0 .6rem; }
+  p { margin:0 0 .6rem; }
+  .meta { color:var(--muted); font-size:.9rem; }
+  .question { background:var(--panel); border-radius:12px; padding:1rem 1.2rem; }
+  .verdict { border:2px solid var(--red); border-radius:14px; padding:1.2rem 1.4rem; }
+  .verdict h2 { color:var(--red); }
+  .verdict ol { margin:.4rem 0 .8rem; padding-left:1.3rem; display:flex; flex-direction:column; gap:.35rem; }
+  .first { background:var(--panel); border-radius:10px; padding:.8rem 1rem; margin-top:.6rem; }
+  .table-wrap { overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; font-size:.9rem; }
+  th, td { border-bottom:1px solid var(--line); padding:.5rem .6rem; text-align:center; vertical-align:middle; }
+  th:first-child, td:first-child { text-align:left; min-width:15rem; }
+  th { font-size:.72rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
+  .y { color:var(--ok); font-weight:700; } .p { color:var(--warn); font-weight:700; } .n { color:#b9b2c2; }
+  .legend { color:var(--muted); font-size:.85rem; margin-top:.5rem; }
+  details { border:1px solid var(--line); border-radius:10px; padding:.2rem 1rem; margin-bottom:.6rem; }
+  summary { cursor:pointer; padding:.6rem 0; font-weight:600; }
+  details ul { margin:.2rem 0 .8rem; padding-left:1.2rem; display:flex; flex-direction:column; gap:.3rem; }
+  .tag { font-size:.7rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; padding:.1rem .5rem; border-radius:999px; background:var(--panel); color:var(--muted); margin-left:.4rem; }
+  code { background:var(--panel); padding:.05rem .3rem; border-radius:4px; font-size:.88em; overflow-wrap:anywhere; }
+  footer { color:var(--muted); font-size:.85rem; border-top:1px solid var(--line); padding-top:1rem; }
+  .cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(16rem,1fr)); gap:1.2rem; }
+  .cols > div { min-width:0; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Council report: findings from the full test</h1>
+    <p class="meta">18 November 2026 · five advisors, five anonymised peer reviews, one chairman · "Assign me a SPOC"</p>
+  </header>
+
+  <section class="question">
+    <h2>The question</h2>
+    <p>A full test of the tool found two problems: 40 simultaneous submissions gave 21 server errors, and a backend started with no environment variables has no sign-in at all. <strong>Is the tool ready for the pilot, what must be fixed first, and should the <code>APP_ENV</code> default stay <code>dev</code>, flip to production, or keep a loud warning?</strong></p>
+  </section>
+
+  <section class="verdict" aria-labelledby="v">
+    <h2 id="v">Chairman's verdict</h2>
+    <p><strong>Not ready today, about half a day from ready. No new features needed.</strong> Flip the default to production, with <code>APP_ENV=dev</code> as an explicit opt-in in a <code>start-dev.ps1</code> launcher, and make open mode refuse to start on a non-loopback address. A warning fails exactly when the variable is forgotten.</p>
+    <p><strong>Blockers:</strong> the open-by-default setting, the request-ID race, and the real sign-in path that has never been run in a browser.</p>
+    <ol>
+      <li>Flip the default; add a test that starts with an empty environment and expects 401 (dev endpoints 404); add the loopback guard.</li>
+      <li>Fix the ID race with a retry, check <code>project_no</code> for the same pattern, re-run the 40-way burst (expect zero 500s and 40 unique IDs), and confirm a draft and its uploads survive a failed submit.</li>
+      <li>Check the real database for accounts still on <code>ChangeMe-2026</code> and rotate them; confirm who can reach the pilot host and whether it uses HTTPS.</li>
+      <li>Back up, restore once into a scratch copy, confirm it works.</li>
+      <li>Walk through the real sign-in page on a fresh browser profile under <code>APP_ENV=production</code> (login, forced change, logout), ideally by someone other than the owner; watch one scheduler tick.</li>
+      <li>Fix the dead ends a stranger hits (superpay, phone); write success and kill criteria; start the pilot on fake data with real login on until InfoSec answers.</li>
+    </ol>
+    <div class="first"><strong>The one thing to do first:</strong> flip the <code>APP_ENV</code> default to production and add the empty-environment test. It is the only finding where real accounts and data can be exposed silently, and it takes under an hour. The ID race is a visible failure and can wait one hour.</div>
+  </section>
+
+  <section aria-labelledby="g">
+    <h2 id="g">Where the advisors stood</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Position</th><th>Contrarian</th><th>First Principles</th><th>Expansionist</th><th>Outsider</th><th>Executor</th></tr></thead>
+        <tbody>
+          <tr><td>Flip the default to production</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
+          <tr><td>Test that starts with an empty environment</td><td class="y">✓</td><td class="n">–</td><td class="n">–</td><td class="y">✓</td><td class="y">✓</td></tr>
+          <tr><td>Refuse open mode on a non-local address</td><td class="y">✓</td><td class="y">✓</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
+          <tr><td>Check accounts still on <code>ChangeMe-2026</code></td><td class="y">✓</td><td class="y">✓</td><td class="n">–</td><td class="y">✓</td><td class="y">✓</td></tr>
+          <tr><td>ID race blocks the pilot</td><td class="p">◐</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
+          <tr><td>Test the real sign-in in a browser first</td><td class="y">✓</td><td class="y">✓</td><td class="p">◐</td><td class="y">✓</td><td class="y">✓</td></tr>
+          <tr><td>Restore a backup once</td><td class="y">✓</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
+          <tr><td>Write pilot kill criteria</td><td class="y">✓</td><td class="n">–</td><td class="n">–</td><td class="p">◐</td><td class="n">–</td></tr>
+          <tr><td>Use the pilot to win sponsor budget</td><td class="n">–</td><td class="n">–</td><td class="y">✓</td><td class="n">–</td><td class="n">–</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="legend">✓ said so · ◐ partly (Contrarian: fix it but don't overrate it; Expansionist: sign-in tested during the pilot, not before; Outsider: criteria in the pilot's written list) · – did not raise it. Reviewers named the Contrarian strongest three times (Expansionist and Executor once each) and the Expansionist as having the biggest blind spot four times (First Principles once).</p>
+  </section>
+
+  <section aria-labelledby="c">
+    <h2 id="c">Agreement, clash and blind spots</h2>
+    <div class="cols">
+      <div>
+        <h3>Agreed</h3>
+        <ul>
+          <li>Flip the default; a warning fails when it is forgotten.</li>
+          <li>Both findings block, both are small.</li>
+          <li>The real sign-in path was never tested in a browser.</li>
+          <li>The InfoSec gate stands; fake data until then.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Clashed</h3>
+        <ul>
+          <li>How urgent the ID race is (burst vs lost request in week one).</li>
+          <li>Pilot as a test vs pilot as a sponsor pitch.</li>
+          <li>Whether to add the loopback guard.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Caught only in review</h3>
+        <ul>
+          <li>The tests force <code>AUTH_MODE=local</code>, so they could never see the open default.</li>
+          <li><code>project_no</code> may have the same race.</li>
+          <li>Was the open build ever reachable by others? If so, rotate the real accounts.</li>
+          <li>No restore drill, no baseline of today's process, "non-sensitive data" is only a paper rule.</li>
+        </ul>
+      </div>
+    </div>
+    <p style="margin-top:1rem"><strong>Verified after the reviews:</strong> reviewers asked whether the 500s were SQLite "database is locked" errors and whether a fix needs a migration. The backend log shows 21 of 21 were <code>UNIQUE constraint failed: service_requests.request_ref</code>. That constraint already exists, so the fix is a retry or a counter, with no schema change.</p>
+  </section>
+
+  <section aria-labelledby="a">
+    <h2 id="a">Advisors, key points <span class="tag">full text in the transcript</span></h2>
+    <details><summary>The Contrarian</summary><ul>
+      <li>Both findings block; the tests missed the biggest risk because <code>conftest.py</code> forces <code>AUTH_MODE=local</code>.</li>
+      <li>Flip the default, add the loopback guard and an empty-environment test, check <code>ChangeMe-2026</code>.</li>
+      <li>The race matters for what a 500 leaves behind (orphaned uploads, half-created project, lost draft); check <code>project_no</code> too.</li>
+      <li>Pilot's own path untested: sign-in, forced change, cookie Secure flag, plain HTTP, live scheduler, backup restore. Write kill criteria.</li></ul></details>
+    <details><summary>The First Principles Thinker</summary><ul>
+      <li>One boolean ("is anyone checking credentials?") must not depend on a variable being present; fail closed.</li>
+      <li>Flip the default, refuse open mode off localhost, confirm production does not depend on the seeded accounts.</li>
+      <li>The race is a stress test, but a lost request kills trust in week one; fix and verify the draft survives.</li>
+      <li>Exercise real sign-in and the scheduler in a browser; superpay and phone are chores.</li></ul></details>
+    <details><summary>The Expansionist</summary><ul>
+      <li>Flip the default; "secure by default plus 106 live checks" is the sentence that gets InfoSec to approve.</li>
+      <li>Make the 40-way burst a permanent regression test; keep the test rig as a pre-release check.</li>
+      <li>Upside: the weekly CXO report and SLA numbers are the first hard evidence of GRC throughput; the engine can take other intake types later.</li></ul></details>
+    <details><summary>The Outsider</summary><ul>
+      <li>The odd part read cold: the default is "no login, you are the Manager", and the real sign-in page, the pilot's front door, is untested.</li>
+      <li>Flip the default, rotate <code>ChangeMe-2026</code> accounts before anyone logs in, fix IDs, click through sign-in on a fresh profile, fix the superpay and phone dead ends.</li></ul></details>
+    <details><summary>The Executor</summary><ul>
+      <li>Not ready today, ready after about half a day.</li>
+      <li>IDs: retry on IntegrityError (5 attempts) or an <code>app_meta</code> counter; pass = zero 500s, 40 unique IDs. Draft survival check. Flip the default with <code>start-dev.ps1</code>; test 401 with no variables.</li>
+      <li>Pilot environment explicit, accounts reset, one manual sign-in smoke test; tell pilot users notifications won't arrive.</li></ul></details>
+  </section>
+
+  <section aria-labelledby="r">
+    <h2 id="r">Peer review highlights</h2>
+    <details><summary>Who was strongest, who had the blind spot</summary><ul>
+      <li><strong>Strongest:</strong> the Contrarian's response (named by the Contrarian, First Principles and Outsider reviewers) for explaining why the tests missed the open default and asking about the pilot's real path; the Expansionist's (by the Expansionist reviewer) for the pilot's upside; the Executor's (by the Executor reviewer) for being executable as written.</li>
+      <li><strong>Biggest blind spot:</strong> the Expansionist's (four of five reviewers): it drifts into sponsor strategy and new request types, never says "not ready", skips the shared-password check and lets the scheduler and sign-in run for the first time inside the pilot. The Expansionist reviewer named the First Principles response instead (purely defensive, no success measure).</li></ul></details>
+    <details><summary>What all five missed</summary><ul>
+      <li>Whether the open-mode build was ever reachable by others, and who can reach the pilot host (HTTPS, bind address, <code>--reload</code>).</li>
+      <li>Whether the 500s were collisions or lock errors (now verified: collisions only).</li>
+      <li>Rollback and ownership: one developer, no restore drill, no way for pilot users to report problems.</li>
+      <li>No baseline of how long requests take today, so pilot numbers would prove nothing; the Excel/CXO output is untested.</li>
+      <li>A one-page InfoSec submission built from the test evidence and the fail-closed change.</li></ul></details>
+  </section>
+
+  <footer>
+    Prepared 18 November 2026. Counciled: the findings of the full tool test (312/312 backend tests, 106/106 API checks, 83/84 browser checks, two blockers found). Full text: <code>council/council-transcript-2026-11-18-test-findings.md</code>. Earlier session: <code>council/council-report-2026-11-18.html</code>.
+  </footer>
+</main>
+</body>
+</html>

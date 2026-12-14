@@ -1,0 +1,83 @@
+# Assign me a SPOC + Keycloak, connected.
+#   docker compose up -d --build
+#   the tool:    http://localhost:8081      sign in with a Keycloak user (see keycloak/realm-grc.json)
+#   Keycloak:    http://localhost:8080      admin console, user "admin" (KEYCLOAK_ADMIN_PASSWORD below)
+# This is a local/development setup (Keycloak start-dev, plain http, ports bound to this computer only).
+# For a real deployment put both behind HTTPS and change every password here (see README.md).
+
+name: sr-tool
+
+services:
+  keycloak-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak-dev-db-password}
+    volumes:
+      - keycloak-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    restart: unless-stopped
+    command: ["start-dev", "--import-realm"]
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak-dev-db-password}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin-dev-password}
+      # The address the BROWSER uses. Keycloak writes it into every token as the issuer, and the API checks it.
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
+      KC_HTTP_ENABLED: "true"
+    volumes:
+      # Imported the first time the realm does not exist yet. Later edits are made in the admin console.
+      - ./keycloak/realm-grc.json:/opt/keycloak/data/import/realm-grc.json:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      - keycloak
+    environment:
+      APP_ENV: production
+      AUTH_MODE: keycloak
+      KEYCLOAK_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KEYCLOAK_REALM: grc
+      KEYCLOAK_CLIENT_ID: sr-tool
+      CORS_ORIGINS: ${APP_URL:-http://localhost:8081}
+      APP_BASE_URL: ${APP_URL:-http://localhost:8081}
+      # The initial assessment: a language model served by LM Studio on THIS computer (not in a container: it needs
+      # the GPU and the laptop's memory). Start it with llm\start-llm.ps1. Empty LLM_BASE_URL turns the feature off.
+      LLM_BASE_URL: ${LLM_BASE_URL-http://host.docker.internal:1234/v1}
+      LLM_MODEL: ${LLM_MODEL:-sr-assessor}
+      LLM_TIMEOUT: ${LLM_TIMEOUT:-300}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - sr-data:/data # grc_sr.db and uploads/. Back up the whole volume.
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:8081:80"
+
+volumes:
+  keycloak-db:
+  sr-data:
