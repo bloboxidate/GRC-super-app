@@ -44,8 +44,11 @@ CAPABILITIES: dict[str, set[str]] = {
     # `view_stats` = the KPI figures for your own slice (a SPOC: their projects; a demand manager: their demand type).
     # `view_reports` = the same figures for everything (manager, auditor).
     SPOC: {"work_projects", "view_cxo", "view_stats"},
-    DEMAND_MANAGER: {"work_projects", "assign", "set_demand", "manage_users", "view_cxo", "view_stats"},
-    MANAGER: {"work_projects", "assign", "set_demand", "manage_users", "manage_all_roles", "view_reports", "view_cxo"},
+    # `manage_labels` = create, rename and deactivate labels (a demand manager for their own demand type, the manager for
+    # any). Putting existing labels on a request needs only `work_projects` plus the right to work that request.
+    DEMAND_MANAGER: {"work_projects", "assign", "set_demand", "manage_users", "manage_labels", "view_cxo", "view_stats"},
+    MANAGER: {"work_projects", "assign", "set_demand", "manage_users", "manage_all_roles", "manage_labels",
+              "view_reports", "view_cxo"},
     AUDITOR: {"audit_read", "view_reports", "view_cxo"},
 }
 

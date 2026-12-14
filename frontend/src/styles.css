@@ -652,3 +652,21 @@ input[type="file"] { padding: 0.5rem 0.75rem; min-height: 46px; }
 .viz-col-labels { display: flex; gap: 6px; margin-top: 0.35rem; }
 .viz-col-labels span { flex: 1; min-width: 0; text-align: center; font-size: 0.72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 640px) { .viz-col-labels span:nth-child(even) { visibility: hidden; } }
+
+/* ---------- labels (team-only tags on requests) ---------- */
+.label-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; list-style: none; margin: 0.4rem 0 0; padding: 0; }
+.label-chip { display: inline-block; font-size: 0.75rem; font-weight: 700; line-height: 1.2; padding: 0.15rem 0.6rem; border-radius: var(--pill); background: var(--red-tint); color: var(--red-link); overflow-wrap: anywhere; }
+.label-chip.inactive { background: var(--panel); color: var(--muted); border: 1px dashed var(--line-strong); }
+.label-picker { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.25rem 0 1rem; }
+.label-toggle { font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer; padding: 0.35rem 0.9rem; border-radius: var(--pill); border: 1px solid var(--line-strong); background: var(--field); color: inherit; }
+.label-toggle:hover { border-color: var(--red); }
+.label-toggle.on { background: var(--red); border-color: var(--red); color: #fff; }
+.label-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; margin-bottom: 1rem; }
+.label-form .field { margin: 0; }
+.label-form .grow { flex: 1 1 14rem; }
+.label-group h4 { margin: 1.25rem 0 0.5rem; }
+.label-admin-list { list-style: none; margin: 0; padding: 0; }
+.label-admin-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.9rem; padding: 0.5rem 0; border-top: 1px solid var(--line); }
+.label-admin-list li.off .label-chip { background: var(--panel); color: var(--muted); }
+.label-actions { margin-left: auto; display: inline-flex; gap: 0.5rem; }
+td .label-chips { margin-top: 0.25rem; }

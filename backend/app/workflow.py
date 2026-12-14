@@ -1,5 +1,5 @@
-"""The request workflow: statuses, SLA clock, assignment, messages and the
-scheduled jobs (reminder after 1 silent week, auto-hold after 2).
+"""The request workflow: statuses, SLA clock, assignment, messages, labels and the
+scheduled jobs (reminder after 1 silent week, auto-hold after 2, auto-close after 2 weeks on hold).
 
 Pure business logic with an injectable `now`, so every rule is unit-testable
 without waiting. Functions mutate the session but never commit; the caller
@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from .auth import ASSIGNERS, DEMAND_MANAGER, MANAGER, REQUESTER, SYSTEM, SYSTEM_USER, WORKERS, User
 from .chat import post_channel
-from .models import Demand, Holiday, RequestEvent, RequestMessage, ServiceRequest, Staff, as_utc, utcnow
+from .models import Demand, Holiday, Label, RequestEvent, RequestMessage, ServiceRequest, Staff, as_utc, utcnow
 from .notify import notify
 from .scope import demand_manager_ids, eligible_staff_ids, in_scope, owned_demand, team_ids
 
@@ -42,6 +42,7 @@ FINAL = {COMPLETED, CLOSED}
 SLA_WORKING_DAYS = 3
 REMINDER_AFTER = timedelta(days=7)
 HOLD_AFTER = timedelta(days=14)
+CLOSE_AFTER_HOLD = timedelta(days=14)  # a request that stays On hold this long is closed automatically
 AT_RISK_AT = 0.75  # the "at risk" warning goes out once this share of the SLA window has passed
 WEEKEND = {4, 5}  # Python weekday(): Friday=4, Saturday=5 (working week is Sunday to Thursday)
 MAX_MESSAGE = 4000
@@ -382,9 +383,11 @@ def assign(db: Session, req: ServiceRequest, actor: User, staff_id: int,
         if demand.id != req.demand_id:
             req.demand, req.demand_id = demand, demand.id
             _log(db, req, "project_updated", actor, now, note=f"Demand set to {demand.name}")
+            _drop_foreign_labels(db, req, actor, now)
         return req
 
     req.demand, req.demand_id = demand, demand.id
+    _drop_foreign_labels(db, req, actor, now)
     if req.project_no is None:  # first assignment: the request becomes project number N
         req.project_no = (db.scalar(select(func.max(ServiceRequest.project_no))) or 0) + 1
         req.first_assigned_at = now
@@ -450,16 +453,64 @@ def set_project_details(db: Session, req: ServiceRequest, actor: User, *, descri
         if demand.id != req.demand_id:
             req.demand, req.demand_id = demand, demand.id
             _log(db, req, "project_updated", actor, now, note=f"Demand set to {demand.name}")
+            _drop_foreign_labels(db, req, actor, now)
     req.updated_at = now
     return req
+
+
+# ---------- labels ----------
+
+def _names(labels) -> str:
+    return ", ".join(sorted((l.name for l in labels), key=str.lower))
+
+
+def set_request_labels(db: Session, req: ServiceRequest, actor: User, label_ids: list[int],
+                       now: datetime | None = None) -> ServiceRequest:
+    """Replace the request's labels with exactly `label_ids` (any number of them).
+
+    Who: the people who work the request (the assigned SPOC, the demand managers whose scope it is in, the manager),
+    never the requester, and not someone looking at their own request (they are its requester there, as with internal
+    notes). Which: labels of the request's demand type only (so the request needs a demand type, which it gets at its
+    first assignment). Inactive labels can stay on a request but cannot be newly added."""
+    now = now or utcnow()
+    if actor.role not in WORKERS or actor.id == req.submitted_by_id or not can_work(db, req, actor):
+        raise WorkflowError(403, "Only the SPOC or demand manager working this request can set its labels.")
+    if req.demand_id is None:
+        raise WorkflowError(409, "Assign the request to a demand type first. Labels belong to a demand type.")
+    wanted = list(dict.fromkeys(label_ids))
+    found = {l.id: l for l in db.scalars(select(Label).where(Label.id.in_(wanted))).all()} if wanted else {}
+    current = {l.id for l in req.labels}
+    for label_id in wanted:
+        label = found.get(label_id)
+        if label is None or label.demand_id != req.demand_id:
+            raise WorkflowError(422, "Choose labels of this request's demand type.")
+        if not label.active and label_id not in current:
+            raise WorkflowError(422, f'The label "{label.name}" is no longer in use.')
+    added = [found[i] for i in wanted if i not in current]
+    removed = [l for l in req.labels if l.id not in found]
+    if not added and not removed:
+        return req
+    req.labels = sorted((found[i] for i in wanted), key=lambda l: l.name_key)
+    parts = ([f"Added: {_names(added)}."] if added else []) + ([f"Removed: {_names(removed)}."] if removed else [])
+    _log(db, req, "labels_changed", actor, now, note=" ".join(parts))
+    return req
+
+
+def _drop_foreign_labels(db: Session, req: ServiceRequest, actor: User, now: datetime) -> None:
+    """Labels belong to a demand type, so when the request moves to another type the old type's labels come off."""
+    stale = [l for l in req.labels if l.demand_id != req.demand_id]
+    if stale:
+        req.labels = [l for l in req.labels if l.demand_id == req.demand_id]
+        _log(db, req, "labels_changed", actor, now, note=f"Removed: {_names(stale)} (the demand type changed).")
 
 
 # ---------- scheduled jobs ----------
 
 def run_scheduled_jobs(db: Session, now: datetime | None = None) -> dict[str, int]:
-    """Reminder at 7 silent days, auto-hold at 14, overdue flag. Idempotent."""
+    """Reminder at 7 silent days, auto-hold at 14, auto-close after 14 more days on hold, at-risk and overdue
+    flags. Idempotent."""
     now = now or utcnow()
-    counts = {"reminders": 0, "holds": 0, "overdue": 0, "at_risk": 0}
+    counts = {"reminders": 0, "holds": 0, "closed": 0, "overdue": 0, "at_risk": 0}
     db.flush()  # the queries below must see changes made earlier in this session
 
     pending = db.scalars(select(ServiceRequest).where(
@@ -483,7 +534,7 @@ def run_scheduled_jobs(db: Session, now: datetime | None = None) -> dict[str, in
                  note="No reply from the requester for two weeks. SPOC unassigned.")
             body = (f"{req.request_ref} has been placed on hold because there was no reply for two weeks. "
                     "Reply on the request to ask for a new SPOC. Any further communication needs a new SPOC "
-                    "to be assigned.")
+                    "to be assigned. If it stays on hold for two more weeks it will be closed automatically.")
             _tell_requester(db, req, "on_hold", "Your request was placed on hold", body, now)
             _tell_staff(db, req, spoc, "on_hold", "A request was placed on hold",
                         f"{req.request_ref} had no reply from the requester for two weeks. It was placed on hold "
@@ -500,6 +551,33 @@ def run_scheduled_jobs(db: Session, now: datetime | None = None) -> dict[str, in
             counts["reminders"] += 1
 
     db.flush()  # holds above change status and assignment; the queries below must see that
+
+    # A request that stays On hold for two weeks is closed. One whose requester has already replied asking for a
+    # new SPOC (`reopen_requested_at`) is waiting for the team, not for the requester, so it is never closed here.
+    stale = db.scalars(select(ServiceRequest).where(
+        ServiceRequest.status == ON_HOLD,
+        ServiceRequest.on_hold_at.is_not(None),
+        ServiceRequest.reopen_requested_at.is_(None),
+    )).all()
+    for req in stale:
+        if now >= as_utc(req.on_hold_at) + CLOSE_AFTER_HOLD:
+            req.status = CLOSED
+            req.resolved_at = now
+            req.resolution_note = "Closed automatically: the request stayed on hold for two weeks."
+            req.updated_at = now
+            _log(db, req, "auto_close", SYSTEM_USER, now, from_status=ON_HOLD, to_status=CLOSED,
+                 note="On hold for two weeks. Closed automatically.")
+            _tell_requester(db, req, "closed", "Your request was closed",
+                            f"{req.request_ref} stayed on hold for two weeks without a new SPOC being requested, "
+                            "so it was closed. If you still need this access, submit a new request "
+                            "(\"Request again\" copies your answers).", now)
+            _tell_staff(db, req, req.previous_spoc, "closed", "A request you held was closed",
+                        f"{req.request_ref} stayed on hold for two weeks and was closed automatically.", now)
+            tell_owners(db, req, "closed", "A request was closed automatically",
+                        f"{req.request_ref} stayed on hold for two weeks and was closed automatically.", now)
+            counts["closed"] += 1
+
+    db.flush()
     risky = db.scalars(select(ServiceRequest).where(
         ServiceRequest.status.in_([INITIATION, EVALUATION, RE_EVALUATION]),
         ServiceRequest.assigned_spoc_id.is_not(None),

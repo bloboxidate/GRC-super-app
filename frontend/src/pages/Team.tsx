@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { useAuth } from "../auth";
+import LabelsAdmin from "../components/LabelsAdmin";
 import { dateOnly } from "../lib/format";
 import type { Demand, Holiday, Role, Team as TeamData, TeamMember, Teams, UserAdmin } from "../types";
 
@@ -479,6 +480,8 @@ export default function Team() {
           </form>
         </section>
       )}
+
+      {can("manage_labels") && <LabelsAdmin />}
 
       <section className="panel">
         <h3>Public holidays</h3>

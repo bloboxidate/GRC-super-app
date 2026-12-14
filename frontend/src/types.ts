@@ -63,6 +63,7 @@ export type Capability =
   | "set_demand"
   | "manage_users"
   | "manage_all_roles"
+  | "manage_labels" // create, rename and deactivate labels (demand manager: own type; manager: any)
   | "view_reports" // KPIs for everything (manager, auditor)
   | "view_stats" // KPIs for your own slice (SPOC: own projects; demand manager: their demand type)
   | "view_cxo"
@@ -84,6 +85,18 @@ export interface Sla {
 export interface DemandBrief {
   id: number;
   name: string;
+}
+
+/** A team-only label on a request (empty for the requester). Inactive ones stay on requests that already have them. */
+export interface LabelBrief {
+  id: number;
+  name: string;
+  active: boolean;
+}
+
+export interface Label extends LabelBrief {
+  demand: DemandBrief;
+  request_count: number;
 }
 
 export interface RequestSummary {
@@ -111,6 +124,7 @@ export interface RequestSummary {
   message_count: number;
   last_message_role: string | null;
   read_only: boolean;
+  labels: LabelBrief[];
 }
 
 export interface RequestDetail extends RequestSummary {

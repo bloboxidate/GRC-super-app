@@ -50,9 +50,9 @@ def test_at_risk_then_overdue_each_fire_once_and_a_restart_earns_a_new_warning(e
         req = db.get(ServiceRequest, rid)
         sara = assign_direct(db, req)
         db.commit()
-        assert wf.run_scheduled_jobs(db, T0 + timedelta(days=2, hours=12)) == {"reminders": 0, "holds": 0, "overdue": 0, "at_risk": 1}
+        assert wf.run_scheduled_jobs(db, T0 + timedelta(days=2, hours=12)) == {"reminders": 0, "holds": 0, "closed": 0, "overdue": 0, "at_risk": 1}
         assert wf.sla_summary(req, T0 + timedelta(days=2, hours=12))["at_risk"] is True
-        assert wf.run_scheduled_jobs(db, T0 + timedelta(days=3, hours=1)) == {"reminders": 0, "holds": 0, "overdue": 1, "at_risk": 0}
+        assert wf.run_scheduled_jobs(db, T0 + timedelta(days=3, hours=1)) == {"reminders": 0, "holds": 0, "closed": 0, "overdue": 1, "at_risk": 0}
         # The requester replies: a fresh window, and the old warning no longer counts.
         wf.post_message(db, req, wf.User(id="alice", name="alice", role="requester"), "Here is more detail",
                         now=T0 + timedelta(days=4))

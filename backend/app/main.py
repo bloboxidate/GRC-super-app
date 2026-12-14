@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from . import assessment, auth, scheduler
 from .db import Base, SessionLocal, engine
 from .migrate import ensure_schema
-from .routers import admin, assessment as assessment_router, attachments, auth as auth_router, matrix, reports, requests, search, workflow
+from .routers import admin, assessment as assessment_router, attachments, auth as auth_router, labels, matrix, reports, requests, search, workflow
 
 ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:5173").split(",") if o.strip()]
 
@@ -56,5 +56,6 @@ app.include_router(admin.router)
 app.include_router(reports.router)
 app.include_router(attachments.router)
 app.include_router(assessment_router.router)
+app.include_router(labels.router)
 app.include_router(matrix.router)
 app.include_router(search.router)

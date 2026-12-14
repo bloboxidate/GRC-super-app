@@ -290,7 +290,7 @@ def test_reminder_after_a_week_is_sent_once_to_both(env):
     rid = submit(env)
     _pending(env, rid)
     with env.Session() as db:
-        assert wf.run_scheduled_jobs(db, T0 + timedelta(days=6)) == {"reminders": 0, "holds": 0, "overdue": 0, "at_risk": 0}
+        assert wf.run_scheduled_jobs(db, T0 + timedelta(days=6)) == {"reminders": 0, "holds": 0, "closed": 0, "overdue": 0, "at_risk": 0}
         assert wf.run_scheduled_jobs(db, T0 + timedelta(days=7))["reminders"] == 1
         assert wf.run_scheduled_jobs(db, T0 + timedelta(days=8))["reminders"] == 0
         db.commit()

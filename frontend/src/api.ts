@@ -13,6 +13,7 @@ import type {
   FirewallAccessCreate,
   Holiday,
   Kpis,
+  Label,
   MatrixImportResult,
   Message,
   RequestDetail,
@@ -111,6 +112,7 @@ async function request<T>(path: string, init: RequestInit = {}, opts: { quiet401
 
 const post = <T>(path: string, body?: unknown, opts?: { quiet401?: boolean }) =>
   request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) }, opts);
+const put = <T>(path: string, body: unknown) => request<T>(path, { method: "PUT", body: JSON.stringify(body) });
 const patch = <T>(path: string, body: unknown) => request<T>(path, { method: "PATCH", body: JSON.stringify(body) });
 
 const qs = (params: Record<string, string | number | boolean | undefined>) => {
@@ -135,7 +137,7 @@ export const api = {
 
   // Working a project (SPOC, demand manager, manager)
   board: () => request<Board>("/spoc/board"),
-  spocRequests: (f: { status?: string; q?: string; overdue?: boolean } = {}) =>
+  spocRequests: (f: { status?: string; q?: string; overdue?: boolean; label_id?: number } = {}) =>
     request<RequestSummary[]>(`/spoc/requests${qs(f)}`),
   changeStatus: (id: number, body: StatusChange) => patch<RequestSummary>(`/requests/${id}/status`, body),
   updateProject: (id: number, body: { description?: string; demand_id?: number }) =>
@@ -145,9 +147,17 @@ export const api = {
     post<Message>(`/requests/${id}/messages`, { body, internal }),
   events: (id: number) => request<RequestEvent[]>(`/requests/${id}/events`),
 
+  // Labels (team only). Anyone who works requests lists and picks; demand managers and the manager manage them.
+  labels: (f: { demand_id?: number; include_inactive?: boolean } = {}) => request<Label[]>(`/labels${qs(f)}`),
+  createLabel: (name: string, demand_id?: number) => post<Label>("/labels", { name, demand_id }),
+  updateLabel: (id: number, body: { name?: string; active?: boolean }) => patch<Label>(`/labels/${id}`, body),
+  setLabels: (requestId: number, label_ids: number[]) => put<RequestDetail>(`/requests/${requestId}/labels`, { label_ids }),
+
   // Assigning (demand manager, manager)
   queue: () => request<RequestSummary[]>("/manage/queue"),
-  allRequests: (f: { status?: string; spoc_id?: number; unassigned?: boolean; q?: string; overdue?: boolean } = {}) =>
+  allRequests: (
+    f: { status?: string; spoc_id?: number; unassigned?: boolean; q?: string; overdue?: boolean; label_id?: number } = {},
+  ) =>
     request<RequestSummary[]>(`/manage/requests${qs(f)}`),
   assign: (id: number, spoc_id: number, demand_id?: number) =>
     post<RequestSummary>(`/requests/${id}/assign`, { spoc_id, demand_id }),

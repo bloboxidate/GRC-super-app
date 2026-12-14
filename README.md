@@ -25,7 +25,7 @@ npm install
 npm run dev
 ```
 
-Tests: `cd backend; .\.venv\Scripts\python -m pytest` (391 tests)
+Tests: `cd backend; .\.venv\Scripts\python -m pytest` (422 tests)
 
 Configuration is via environment variables; see `.env.example`.
 
@@ -46,8 +46,8 @@ With the real login, everyone signs in with a username and password. Roles are e
 | Role | Can do |
 |---|---|
 | **Requester** (everyone) | Submit firewall access requests (with a request name) and reply to their SPOC |
-| **SPOC** | Work the requests assigned to them on a drag-and-drop board or in a list, see their own statistics (outcomes, status, SLA, weekly trend), and pull a weekly CXO update for their own projects |
-| **Demand manager** | Handles a demand type (for example ETISALAT), shared with any other demand managers of it; the type's demand managers and SPOCs are its team. Everything a SPOC can do, plus assigning anyone on their demand type, setting the demand type on their projects, adding SPOCs to it, the statistics of their demand type's projects and their team's workload, and the weekly CXO update for their demand type |
+| **SPOC** | Work the requests assigned to them on a drag-and-drop board or in a list, choose labels for them, see their own statistics (outcomes, status, SLA, weekly trend), and pull a weekly CXO update for their own projects |
+| **Demand manager** | Handles a demand type (for example ETISALAT), shared with any other demand managers of it; the type's demand managers and SPOCs are its team. Everything a SPOC can do, plus creating labels for their demand type, assigning anyone on their demand type, setting the demand type on their projects, adding SPOCs to it, the statistics of their demand type's projects and their team's workload, and the weekly CXO update for their demand type |
 | **Manager** | Creates demand managers (each with a Demand) and puts SPOCs on teams; sees everything; the KPI dashboard for all projects; the weekly CXO update for all projects |
 | **Auditor** | Read-only, company-wide: opens every request, its conversation (including internal notes) and files, the KPIs with weekly trends and the CXO update. Changes nothing. Created by the Manager |
 
@@ -64,7 +64,9 @@ With the real login, everyone signs in with a username and password. Roles are e
 
 **Teams:** a demand type (ETISALAT, superpay) is the team: its demand managers (any number) and its SPOCs. The seeded layout is Khaled Battah on ETISALAT, Salma Genena on superpay and Hosam an ETISALAT SPOC; the Manager changes anyone's demand type at any time on the Team page. New requests sit in one shared queue; a demand manager picks them up and can assign anyone on their own demand type. **The CXO update is weekly** (Sunday to Saturday, pick any week) and lists only the projects that were acted on that week.
 
-The SLA is 3 working days (Sunday to Thursday), restarts on every requester reply and starts at assignment. A requester who stays silent for a week gets a reminder; after two weeks the request goes on hold and the SPOC is removed. Emails go through SMTP (`SMTP_HOST` and friends); without it they are only logged. A background scheduler in the API process runs the jobs every 5 minutes. Full detail: `handoff.md` (sections 12 and 13) and `Integration.md` (sections 10 and 11).
+The SLA is 3 working days (Sunday to Thursday), restarts on every requester reply and starts at assignment. A requester who stays silent for a week gets a reminder; after two weeks the request goes on hold and the SPOC is removed; a request that then stays on hold for two more weeks is closed automatically (unless the requester has replied asking for a new SPOC). Emails go through SMTP (`SMTP_HOST` and friends); without it they are only logged. A background scheduler in the API process runs the jobs every 5 minutes. Full detail: `handoff.md` (sections 12 and 13) and `Integration.md` (sections 10 and 11).
+
+**Labels:** the team can tag requests with labels (for example "PCI"). Labels belong to a demand type: a demand manager creates them for their own type on the Team page (the manager for any type), a SPOC only chooses from the existing ones, any number per request, and the requester never sees them. Rules: `handoff.md` section 22.
 
 **Also built:** file attachments (the GRC assessment email, VA reports), importing the communication matrix from CSV or Excel, "Request again", an SLA at-risk warning, bulk assign, internal team notes, Ctrl+K search, weekly trend charts, Excel export of the CXO update and optional Teams channel posts. Details: `handoff.md` section 16.
 
@@ -103,9 +105,9 @@ A Keycloak **group** gives people a role without assigning it to each person: ea
 
 | Group | Role | What its members can do in the tool |
 |---|---|---|
-| **Managers** | `manager` | See everything and assign anyone; move people between demand types, manage demand types and holidays; company-wide KPIs and the weekly CXO report |
-| **Demand managers** | `demand_manager` | Handle one demand type (for example ETISALAT): see its projects, assign people on its team, work projects themselves, see its statistics and CXO report, manage the SPOCs of their type |
-| **SPOCs** | `spoc` | Work the requests assigned to them on the board; their own statistics and CXO report |
+| **Managers** | `manager` | See everything and assign anyone; move people between demand types, manage demand types, labels and holidays; company-wide KPIs and the weekly CXO report |
+| **Demand managers** | `demand_manager` | Handle one demand type (for example ETISALAT): see its projects, assign people on its team, work projects themselves, create the labels of their type, see its statistics and CXO report, manage the SPOCs of their type |
+| **SPOCs** | `spoc` | Work the requests assigned to them on the board and choose labels for them; their own statistics and CXO report |
 | **Auditors** | `auditor` | Read-only across the company: every request, its messages (including internal notes) and files, the KPIs and the CXO report. Change nothing |
 | **Requesters** | `requester` | Submit firewall access requests and reply about their own. Also the default for anyone with no group |
 

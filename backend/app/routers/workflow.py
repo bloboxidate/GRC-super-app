@@ -47,7 +47,9 @@ def _sort(cards: list[ServiceRequestSummary]) -> list[ServiceRequestSummary]:
 
 
 def _filter(cards: list[ServiceRequestSummary], status: str | None, q: str | None,
-            overdue: bool) -> list[ServiceRequestSummary]:
+            overdue: bool, label_id: int | None = None) -> list[ServiceRequestSummary]:
+    if label_id is not None:  # cards carry labels only for the team, so a requester's filter matches nothing
+        cards = [c for c in cards if any(l.id == label_id for l in c.labels)]
     if status:
         cards = [c for c in cards if c.status == status]
     if overdue:
@@ -90,10 +92,11 @@ def spoc_requests(
     status: str | None = None,
     q: str | None = None,
     overdue: bool = False,
+    label_id: int | None = None,
     db: Session = Depends(get_db),
     user: User = Depends(require_worker),
 ):
-    return _sort(_filter(_my_cards(db, user, utcnow()), status, q, overdue))
+    return _sort(_filter(_my_cards(db, user, utcnow()), status, q, overdue, label_id))
 
 
 @router.patch("/requests/{request_id}/status", response_model=ServiceRequestSummary)
@@ -145,8 +148,8 @@ def list_events(request_id: int, db: Session = Depends(get_db), user: User = Dep
     req = serialize.get_visible(db, request_id, user)
     if serialize.sees_internal_notes(req, user):
         return req.events
-    # The requester isn't shown the SLA early-warning: it is for the team, and they can't act on it.
-    return [e for e in req.events if e.kind != "sla_at_risk"]
+    # The requester isn't shown the SLA early-warning or label changes: they are for the team.
+    return [e for e in req.events if e.kind not in ("sla_at_risk", "labels_changed")]
 
 
 # ---------- managers ----------
@@ -171,6 +174,7 @@ def manager_requests(
     unassigned: bool = False,
     q: str | None = None,
     overdue: bool = False,
+    label_id: int | None = None,
     db: Session = Depends(get_db),
     user: User = Depends(require_reader),
 ):
@@ -182,7 +186,7 @@ def manager_requests(
         stmt = stmt.where(ServiceRequest.assigned_spoc_id.is_(None))
     now = utcnow()
     cards = [serialize.card(r, now, user) for r in db.scalars(stmt).all()]
-    return _sort(_filter(cards, status, q, overdue))
+    return _sort(_filter(cards, status, q, overdue, label_id))
 
 
 @router.post("/requests/{request_id}/assign", response_model=ServiceRequestSummary)

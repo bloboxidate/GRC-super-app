@@ -5,6 +5,7 @@ import { useAuth } from "../auth";
 import Assessment from "../components/Assessment";
 import Attachments from "../components/Attachments";
 import HeroArt from "../components/HeroArt";
+import LabelPanel from "../components/LabelPanel";
 import RequestView from "../components/RequestView";
 import SlaChip from "../components/SlaChip";
 import StatusBadge from "../components/StatusBadge";
@@ -28,7 +29,11 @@ function eventText(e: RequestEvent): string {
     case "reminder_sent":
       return "Reminder sent: one week without a reply from the requester";
     case "auto_hold":
-      return "Placed on hold automatically after two weeks without a reply. SPOC unassigned.";
+      return "Placed on hold automatically after two weeks without a reply. SPOC unassigned. It closes after two more weeks on hold.";
+    case "auto_close":
+      return "Closed automatically after two weeks on hold.";
+    case "labels_changed":
+      return `Labels: ${e.note ?? "changed"}`;
     case "reopen_requested":
       return "Requester asked for a new SPOC";
     case "sla_overdue":
@@ -130,6 +135,9 @@ export default function RequestWorkspace() {
 
   const isAuditor = me.role === "auditor";
   const canNote = canWork && !isOwner; // the team can leave notes the requester never sees
+  // Labels: the people working the request choose from the labels of its demand type; the requester never sees them.
+  const showLabels = !isOwner && (can("work_projects") || isAuditor);
+  const canLabel = !isOwner && !isAuditor && !!req.demand && (can("assign") || isAssignedWorker);
   const writingNote = canNote && asNote;
   const canAddFiles = isOwner ? !final : canWork;
 
@@ -423,6 +431,7 @@ export default function RequestWorkspace() {
                 )}
               </section>
             )}
+            {showLabels && <LabelPanel req={req} canEdit={canLabel} onSaved={() => void loadAll()} />}
             {!isOwner && (can("work_projects") || isAuditor) && <Assessment requestId={req.id} />}
             <RequestView data={{ ...req, rules: req.firewall_rules }} />
             <Attachments

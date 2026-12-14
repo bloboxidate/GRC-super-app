@@ -206,6 +206,14 @@ class DemandBrief(BaseModel):
     name: str
 
 
+class LabelBrief(BaseModel):
+    """A label as shown on a request. Team only: `serialize` leaves the list empty for the requester."""
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+    active: bool = True
+
+
 class ServiceRequestSummary(BaseModel):
     """A request as shown on cards and in lists (board, list view, assigner queue, My requests)."""
 
@@ -236,6 +244,8 @@ class ServiceRequestSummary(BaseModel):
     last_message_role: str | None = None
     # True on a SPOC's board for requests that were taken away from them (On hold).
     read_only: bool = False
+    # Team-only labels of the request's demand type; always set by serialize (empty for the requester).
+    labels: list[LabelBrief] = []
 
 
 class ServiceRequestOut(ServiceRequestSummary):
@@ -443,6 +453,31 @@ class PasswordResetOut(BaseModel):
 class DemandManagerBrief(BaseModel):
     staff_id: int
     name: str
+
+
+class LabelOut(BaseModel):
+    id: int
+    name: str
+    active: bool
+    demand: DemandBrief
+    request_count: int = 0  # requests that carry it now
+
+
+class LabelIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+    # The demand type the label belongs to. A demand manager's own type is used (and a different one refused);
+    # the manager must say which.
+    demand_id: int | None = None
+
+
+class LabelPatch(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)] | None = None
+    active: bool | None = None
+
+
+class SetLabelsIn(BaseModel):
+    """The complete list of labels the request should have after the call (any number, none clears them)."""
+    label_ids: list[int] = Field(default_factory=list, max_length=1000)
 
 
 class DemandOut(BaseModel):

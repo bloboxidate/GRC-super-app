@@ -17,6 +17,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
+import LabelChips from "../components/LabelChips";
 import SlaChip from "../components/SlaChip";
 import StatusBadge from "../components/StatusBadge";
 import { dateTime, ruleText, STATUS_LABELS, STATUS_ORDER, timeAgo } from "../lib/format";
@@ -60,6 +61,7 @@ function CardBody({ card }: { card: RequestSummary }) {
         <SlaChip sla={card.sla} />
       </div>
       <p className="card-title">{card.request_name}</p>
+      <LabelChips labels={card.labels} />
       <p className="card-name">
         {card.requester_name}
         {card.project_no != null && (
@@ -176,7 +178,10 @@ function ListView({
                   {c.request_ref}
                 </Link>
               </td>
-              <td>{c.request_name}</td>
+              <td>
+                {c.request_name}
+                <LabelChips labels={c.labels} />
+              </td>
               <td>{c.requester_name}</td>
               <td>{c.first_rule ? ruleText(c.first_rule) : "-"}</td>
               <td>
@@ -224,6 +229,7 @@ export default function SpocBoard() {
   });
   const [q, setQ] = useState("");
   const [overdueOnly, setOverdueOnly] = useState(false);
+  const [labelId, setLabelId] = useState(""); // "" = every label
   const [dragging, setDragging] = useState<RequestSummary | null>(null);
 
   const load = useCallback(() => {
@@ -264,6 +270,7 @@ export default function SpocBoard() {
     const needle = q.trim().toLowerCase();
     const match = (c: RequestSummary) =>
       (!overdueOnly || c.sla.state === "overdue") &&
+      (!labelId || c.labels.some((l) => l.id === Number(labelId))) &&
       (!needle ||
         [c.request_ref, c.request_name, c.requester_name, c.requester_email, c.first_rule?.source_ip, c.first_rule?.destination_ip]
           .join(" ")
@@ -272,7 +279,14 @@ export default function SpocBoard() {
     return board
       ? (Object.fromEntries(STATUS_ORDER.map((s) => [s, board.columns[s].filter(match)])) as Board["columns"])
       : null;
-  }, [board, q, overdueOnly]);
+  }, [board, q, overdueOnly, labelId]);
+
+  // The label filter offers the labels that appear on the requests in front of you.
+  const labelOptions = useMemo(() => {
+    const seen = new Map<number, string>();
+    if (board) for (const s of STATUS_ORDER) for (const c of board.columns[s]) for (const l of c.labels) seen.set(l.id, l.name);
+    return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [board]);
 
   const all = useMemo(() => (visible ? sortCards(STATUS_ORDER.flatMap((s) => visible[s])) : []), [visible]);
   const total = board ? STATUS_ORDER.reduce((n, s) => n + board.columns[s].length, 0) : 0;
@@ -307,6 +321,16 @@ export default function SpocBoard() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
+          {labelOptions.length > 0 && (
+            <select aria-label="Label" value={labelId} onChange={(e) => setLabelId(e.target.value)}>
+              <option value="">All labels</option>
+              {labelOptions.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          )}
           <label className="toggle">
             <input type="checkbox" checked={overdueOnly} onChange={(e) => setOverdueOnly(e.target.checked)} />
             Overdue only

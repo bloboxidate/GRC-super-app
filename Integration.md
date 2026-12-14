@@ -3,7 +3,7 @@
 > How the pieces fit together. Keep this file current: update it whenever the architecture, data flow, auth, configuration or integration points change.
 > See also: [handoff.md](handoff.md) and [Api_functions.md](Api_functions.md).
 
-_Last updated: 2026-12-14 (full re-sync against the code: section 1 now shows both deployment shapes, new section 15 for the local-model assessment, 15 tables, 49 endpoints, 391 tests; earlier: 2026-11-30 section 14.4: roles by Keycloak group, deactivating people deleted in Keycloak; 2026-11-25 section 14: Docker and Keycloak; 2026-11-18 sections 11.4 and 12: role-scoped statistics, a demand type IS the team; 2a: top bar; 7: open mode; 13: files, matrix import, search, auditor, Teams channel)_
+_Last updated: 2026-12-14 (**section 17: handover guide for integrating with another app; section 16: labels; auto-close after two weeks on hold in 10.2 and 10.4; 17 tables, 53 endpoints, 422 tests**; earlier the same day, full re-sync against the code: section 1 now shows both deployment shapes, new section 15 for the local-model assessment, 15 tables, 49 endpoints, 391 tests; earlier: 2026-11-30 section 14.4: roles by Keycloak group, deactivating people deleted in Keycloak; 2026-11-25 section 14: Docker and Keycloak; 2026-11-18 sections 11.4 and 12: role-scoped statistics, a demand type IS the team; 2a: top bar; 7: open mode; 13: files, matrix import, search, auditor, Teams channel)_
 
 ## 1. Architecture overview
 Two shapes, same code. **Development** (what you get with no variables set):
@@ -19,7 +19,7 @@ Two shapes, same code. **Development** (what you get with no variables set):
     |                       --depends-->  db.get_db
     v
  SQLAlchemy ORM  -->  SQLite file  backend/grc_sr.db
-                      (15 tables, section 3; attachments on disk under UPLOAD_DIR)
+                      (17 tables, section 3; attachments on disk under UPLOAD_DIR)
 ```
 **Docker** (`docker compose up -d --build`, section 14): browser -> `web` (nginx :8081: the built app, `/api/` proxied to the API) -> `backend` (same FastAPI app, `AUTH_MODE=keycloak`, data in the `/data` volume); sign-in goes to `keycloak` (:8080, own Postgres). The optional language model is **outside** Docker, in LM Studio on the host (`host.docker.internal:1234`, section 15).
 
@@ -32,10 +32,11 @@ Identity: the single function `auth.get_current_user` decides who the caller is,
 |---|---|---|
 | App entry | `backend/app/main.py` | Creates the FastAPI app; at startup creates tables, runs `ensure_schema`, seeds Demands, accounts and teams, starts the scheduler; CORS and the origin guard; mounts the routers |
 | DB | `backend/app/db.py` | Engine from `DATABASE_URL`, session factory, `get_db` dependency |
-| Models | `backend/app/models.py` | The 15 tables (section 3): `ServiceRequest` (1) to `FirewallRule` (many), accounts and staff, messages, events, attachments, assessments, outboxes |
+| Models | `backend/app/models.py` | The 17 tables (section 3): `ServiceRequest` (1) to `FirewallRule` (many), accounts and staff, messages, events, attachments, assessments, labels, outboxes |
 | Schemas | `backend/app/schemas.py` | Request validation and response shapes |
 | Auth | `backend/app/auth.py` (+ `keycloak.py`, `security.py`) | `get_current_user`, the single identity boundary; roles and capabilities; seeding |
 | Assessment | `backend/app/assessment.py`, `doc_text.py`, `routers/assessment.py` | Optional first-pass draft by a local model (section 15) |
+| Labels | `backend/app/routers/labels.py`, `workflow.set_request_labels` | Team-only tags per demand type (section 16) |
 | Registry | `backend/app/request_types/__init__.py` | List of available request types, served to the UI |
 | API | `backend/app/routers/*.py` | `requests` (submit, list, read, `/me`), `workflow` (board, status, messages, assign, bulk assign, staff, holidays, notifications, dev tools), `admin` (users, teams, Demands), `reports` (KPIs, trends, weekly CXO), `attachments`, `matrix`, `search`, `auth` (login, logout, password, dev personas). All endpoints are in Api_functions.md |
 | Business rules | `workflow.py`, `scope.py`, `serialize.py` | Status, SLA and assignment rules; team scope; visibility and API shapes. Routes call these, they never edit status columns themselves |
@@ -69,7 +70,7 @@ service_requests (1) ----< firewall_rules (many, cascade delete)
 - **Added 2026-11-15:** `service_requests` also holds the workflow columns (`assigned_spoc_id`, `previous_spoc_id`, `assigned_at`, `sla_started_at`, `sla_due_at`, `sla_breached_at`, `pending_since`, `reminder_sent_at`, `on_hold_at`, `reopen_requested_at`, `resolution_note`, `resolved_at`), and there are new tables `staff`, `request_messages`, `request_events`, `notifications`, `email_outbox`, `holidays` (see section 10).
 - `service_requests` holds the common and questionnaire fields: `request_ref` (unique), `request_type`, `status`, timestamps; **the account that submitted it** (`submitted_by_id`, `submitted_by_name`, used for visibility and audit); **the person it is for** (`requester_name`, `requester_email`, `requester_phone`, entered on the form and possibly different from the account); and the questionnaire: `is_project_related`, `project_assessed_by_grc`, `assessment_thread` (free text, usually a summary of an email thread), `hardening_va_passed`, `hardening_va_comment` (required when passed is false), `kaspersky_status` (`installed_functional` / `not_installed` / `installed_not_functional`).
 - `firewall_rules` holds the communication matrix rows: IPs and owners, `port`, `service`, `protocol`, server functions, both justifications, `duration_permanent` / `duration_days`, `environment`.
-- All 15 tables: `accounts`, `sessions`, `staff`, `demands`, `service_requests`, `firewall_rules`, `request_messages`, `request_events`, `attachments`, `assessments`, `notifications`, `email_outbox`, `chat_outbox`, `holidays`, `app_meta`. Who owns what: `accounts` = identity (name, email, phone, password hash or Keycloak `keycloak_sub`, active); `staff` = role and `demand_id` (the team); `demands` = demand types; `app_meta` = one-time flags (data copies, seeding).
+- All 17 tables: `accounts`, `sessions`, `staff`, `demands`, `service_requests`, `firewall_rules`, `request_messages`, `request_events`, `attachments`, `assessments`, `labels`, `request_labels`, `notifications`, `email_outbox`, `chat_outbox`, `holidays`, `app_meta`. Who owns what: `accounts` = identity (name, email, phone, password hash or Keycloak `keycloak_sub`, active); `staff` = role and `demand_id` (the team); `demands` = demand types; `app_meta` = one-time flags (data copies, seeding).
 - Tables are created at startup (`create_all`) and new columns and indexes are added in place by `app/migrate.py` `ensure_schema` (additive only, idempotent). There is no Alembic yet: add it before any destructive change. Never delete the real `grc_sr.db`.
 
 ## 4. Key flows
@@ -157,6 +158,7 @@ Pending input: SLA paused, silent timer starts
    requester replies -> Re-evaluation, SLA restarts
    7 days silent    -> reminder to requester and SPOC (once)
    14 days silent   -> On hold, SPOC unassigned, both notified
+On hold: 14 more days (and no reply from the requester asking for a new SPOC) -> Closed automatically (note, event `auto_close`, notifications)
 On hold: requester replies -> manager queue ("asked for a new SPOC") -> manager assigns -> Re-evaluation, new SLA
 ```
 On hold cannot be set by hand (409). Status changes that need text: Pending input (message to requester), Completed (note), Closed (reason); the text is also posted into the conversation. Every step writes a `request_events` row (the Activity timeline).
@@ -165,7 +167,7 @@ On hold cannot be set by hand (409). Status changes that need text: Pending inpu
 Working week Sunday-Thursday (Friday and Saturday skipped, as are `holidays` rows), time zone `WORK_TZ` (default `Africa/Cairo`), due time = same local time of day N working days later. The reminder and hold timers use calendar days. All timestamps are stored in UTC; API output marks them UTC (`UtcDatetime`).
 
 ### 10.4 Scheduler and notifications
-- `scheduler.py` runs `run_scheduled_jobs` every 5 minutes (and once at startup) and `flush_outbox` every minute, inside the API process. Single instance by design; jobs are idempotent.
+- `scheduler.py` runs `run_scheduled_jobs` every 5 minutes (and once at startup; it reminds at 7 silent days, holds at 14, **closes a request after 14 days On hold**, warns at-risk and flags overdue) and `flush_outbox` every minute, inside the API process. Single instance by design; jobs are idempotent.
 - `notify.notify` writes an in-app `notifications` row (for the submitting account or the SPOC) and an `email_outbox` row (to the requester's form email or the SPOC's staff email). Nothing is sent until the route commits.
 - `flush_outbox` sends over SMTP (`SMTP_*` env vars); with no `SMTP_HOST` it only logs the email and marks it sent. Failures are kept and retried (max 5 attempts).
 - Triggers: new request (managers), assignment (SPOC, requester, old SPOC on reassign), SPOC message / pending input / completed / closed (requester), requester reply (SPOC), reply on hold (managers), reminder and hold (both), overdue (SPOC and managers).
@@ -180,13 +182,13 @@ Time simulation: `POST /api/dev/run-jobs {now}` (demand manager or manager, only
 - (Built 2026-11-17: attachments for the GRC assessment email thread, see section 13.)
 - (Built 2026-11-15: SPOC board, manager assignment, statuses, SLA, reminders, notifications. See section 10.)
 - (Built: in-app and email notifications on submit, assignment and status changes, and optional Teams channel posts, sections 10.4 and 13.6.)
-- Hand-off of approved requests to an external system (ticketing or firewall change tool). Target system still to be decided.
+- Hand-off of approved requests to an external system (ticketing or firewall change tool). Target system still to be decided. **Options and cautions for this are written up in section 17.**
 - Production database (PostgreSQL) plus Alembic migrations.
 
 ## 11. Sign-in, roles, projects, KPIs and the CXO update (added 2026-11-15)
 
 ### 11.1 Hierarchy
-requester < SPOC < demand manager < manager. `auth.CAPABILITIES` maps each role to capabilities (`work_projects`, `assign`, `set_demand`, `manage_users`, `manage_all_roles`, `view_reports`, `view_stats`, `view_cxo`, `audit_read`). Routes use `require_capability(...)`, `require_any_capability(...)` (one of several), `require_worker` (SPOC and above), `require_assigner` (demand manager and above) or `require_manager`. `workflow.can_work` lets any assigner work any assigned request, and the assigned worker only their own. `serialize.can_view`: owner, any assigner, or a worker the request is/was assigned to.
+requester < SPOC < demand manager < manager. `auth.CAPABILITIES` maps each role to capabilities (`work_projects`, `assign`, `set_demand`, `manage_users`, `manage_all_roles`, `manage_labels`, `view_reports`, `view_stats`, `view_cxo`, `audit_read`). Routes use `require_capability(...)`, `require_any_capability(...)` (one of several), `require_worker` (SPOC and above), `require_assigner` (demand manager and above) or `require_manager`. `workflow.can_work` lets any assigner work any assigned request, and the assigned worker only their own. `serialize.can_view`: owner, any assigner, or a worker the request is/was assigned to.
 
 ### 11.2 Data flow for a project
 1. Requester submits with a **Request name**. Assigners are notified.
@@ -303,6 +305,41 @@ The model is served by **LM Studio on the host**, not by a container (the laptop
 - Every model string is rendered as plain text in the UI (no markdown or HTML).
 ### 15.4 Extension points
 Prompt and result schema: `assessment.build_messages`, `AssessmentResult` and `SCHEMA` (keep the pydantic model and the JSON schema in step). A new document type: add a reader to `doc_text.read_text`. A different model server: any OpenAI-compatible `/chat/completions` works through `LLM_BASE_URL`. Tests stub the server with `httpx.MockTransport` (`assessment._TRANSPORT`).
+
+## 16. Labels (built 2026-12-14)
+Team-only tags on requests, one list per demand type. Rules and decisions are in `handoff.md` section 22; this is how the parts connect.
+- **Data:** `labels` (`demand_id`, `name`, `name_key` lower-case, `active`, unique per `(demand_id, name_key)`) and the association table `request_labels` (`request_id`, `label_id`). `ServiceRequest.labels` is the relationship (ordered by name). Both tables are new, so `create_all` adds them at startup and no existing column changes. Labels are never deleted: `active` is the off switch.
+- **Flow:** `GET /api/labels` (the picker and the admin panel) -> a person who may work the request ticks labels in `LabelPanel` -> `PUT /api/requests/{id}/labels` -> `serialize.get_visible` (404 if they cannot see it) -> `workflow.set_request_labels` (permission, demand type, active checks, replaces the set, logs `labels_changed`) -> the route commits and returns the detail. Creating, renaming and deactivating go through `POST/PATCH /api/labels` with capability `manage_labels`.
+- **Authorisation:** `manage_labels` (demand manager for their own type, manager for any) to change the label list; `work_projects` plus `workflow.can_work` and "not the requester of this request" to put labels on a request. The auditor reads only.
+- **Visibility:** `serialize._extras` fills `labels` on every card and detail, but only for viewers `sees_internal_notes` allows; `list_events` hides `labels_changed` from everyone else. Labels are not part of search, and they are not in the CXO "acted on" set (`reports.ACTION_KINDS`).
+- **Demand type changes:** `workflow.assign` and `set_project_details` call `_drop_foreign_labels` whenever a request's demand type changes, so a request never carries another type's labels.
+- **Extension points:** colours or descriptions go on the `labels` table (additive columns via `migrate.NEW_COLUMNS`); a label filter on another list goes through `routers/workflow._filter` (cards already carry their labels); showing labels in the CXO update means adding a column in `reports.cxo_rows` and the CSV/Excel writers (keep the formula guard `_csv_safe`).
+
+## 17. Handover guide: integrating with another app (written 2026-12-14)
+For the next developer (and their Claude Code). Nothing in this section is built yet: it records what the code allows today, verified by reading it, and the options. Nothing here was tested against a second app; test before relying on it. Which app, and in which direction, is an **open question for the new owner** (see `handoff.md` section 10).
+**Facts that decide the design**
+- The backend is a plain REST API under `/api` (FastAPI; interactive docs at `/docs` and the schema at `/openapi.json` on a running backend; every endpoint is listed in `Api_functions.md`). JSON in and out, ISO-8601 UTC datetimes, errors as `{"detail": ...}` with 401/403/404/409/422.
+- **Every call is made as a person.** `get_current_user` builds the user; the requester of a request is always that user, never a field the caller supplies, and visibility follows the role. There is no "system" or API-key caller. An integration therefore has to be (a) a real signed-in user, or (b) a Keycloak service account that is given a role.
+- **Auth to the API in Docker (`AUTH_MODE=keycloak`):** `Authorization: Bearer <access token>`, RS256, issuer `KEYCLOAK_URL/realms/grc`, and the token's `azp` must equal `KEYCLOAK_CLIENT_ID` (`sr-tool`) **or** that id must be in `aud` (`keycloak.decode_token`). So a token issued to the other app's own client is **rejected** unless you either reuse the `sr-tool` client, or add an Audience mapper on the other client that puts `sr-tool` in `aud`. Roles come from the token's realm roles (`requester`, `spoc`, `demand_manager`, `manager`, `auditor`; none = requester) and the person is created or updated in `accounts`/`staff` at the first call.
+- `sr-tool` in `keycloak/realm-grc.json` is a **public** client (browser, PKCE), `serviceAccountsEnabled: false`, `directAccessGrantsEnabled: false`, `fullScopeAllowed: false`. Machine-to-machine access (client-credentials) needs a **new confidential client** with service accounts on, the realm role(s) it should act with, and an audience mapper for `sr-tool`; its token's `preferred_username` (`service-account-<client>`) becomes the account username. Untested.
+- **Dev (`AUTH_MODE=open`):** send `X-Dev-User: <username>`; fine for local experiments, refused outside `APP_ENV=dev`. **`local` mode:** `POST /api/auth/login`, then the cookie or `Authorization: Bearer <session token>`.
+- **Browser apps on another origin:** add the origin to `CORS_ORIGINS` (comma-separated, read at startup; default `http://localhost:3000,http://localhost:5173`; compose sets its own), and, for Keycloak, to the client's `redirectUris` and `webOrigins`. `keycloak-js` against the same realm gives single sign-on between the two apps for free.
+- **No outbound integration exists.** Nothing is sent to other systems except email (SMTP) and the optional Teams channel post. There are no webhooks, no API keys, no public endpoint for another system to create requests without a user.
+**Options, simplest first**
+1. **The other app calls our API as a signed-in user** (same Keycloak realm `grc`, audience mapper as above). Use the existing endpoints (`POST /api/requests`, `GET /api/requests/{id}`, ...). No backend change. Good for "show our requests inside the other app" and "let the other app's users file a request".
+2. **A service account for system-to-system calls** (new confidential client, section above), given the narrowest role that works (a `requester` can only file and read its own requests; do not give it `manager` just to see more). Add the account's demand type in the Team page if it must be assigned.
+3. **We push events out** (the other app needs to know when a request is approved or closed). Follow the existing **outbox pattern**: write a row in the same transaction as the change (`workflow.tell_assigners` / `tell_owners` do this for `chat_outbox`; `email_outbox` likewise), and let a scheduler job in `scheduler.py` deliver it with retries (`attempts`, `sent_at`). Hook point: `workflow.apply_status_change` (status), `workflow.assign`, `workflow.post_message`; every change is also a row in `request_events`. Copy `chat.py`'s address guard (https only, public addresses only, no redirects, no request contents in the post) before sending anywhere; add `webhook_outbox` as a new table (additive, `create_all` makes it) rather than reusing the others.
+4. **Shared database: do not.** SQLite, a single writer, the scheduler lives in the API process, and the rules live in code (`workflow.py`, `scope.py`). Go through the API.
+**Cautions for whoever builds it**
+- Never let a client choose the requester, role, demand type or status except through the existing endpoints; the server rules in `workflow.py` are the only place status, assignment and messages change.
+- Anything that lists or searches requests must use `serialize.visible_clause` / `scope.scope_clause`; labels, internal notes and assessments are team-only (`serialize.sees_internal_notes`).
+- Request IDs (`SR-<year>-<nnnn>`) are generated by counting and are not safe under concurrent writers; the backend must stay a **single replica**. Fix the ID generation (a counter row or a sequence) before an integration creates requests in bulk.
+- A new request type is a registry entry plus a form (section 8), not a new API.
+- Keep the docs in step (`CLAUDE.md` rule): a new endpoint goes in `Api_functions.md`, a new flow in this file, state and decisions in `handoff.md`.
+**Handover checklist (what the new owner needs that is not in the repository)**
+- The real data: `backend/grc_sr.db` and `backend/uploads/` (or the Docker volume `sr-tool_sr-data`) are gitignored. Without them a fresh checkout starts with a seeded dev database (dev accounts, password `ChangeMe-2026`; Keycloak admin `admin` / `admin-dev-password`). Hand these over separately and safely, with a copy of any `.env` values; do not put them in the repository.
+- A clone runs in dev with no setup beyond the commands in `README.md` (backend venv, `npm install`). The Docker/Keycloak path is documented in `README.md` but was not tested from a fresh clone. The language-model assessment is optional and needs LM Studio on the machine.
+- Real colleague names and dummy passwords are in the repository (`keycloak/realm-grc.json`, seed data, docs). Replace them before any real deployment, as section 14.4 says.
 
 ### 13.7 Upgrading the real database
 `migrate.ensure_schema` adds `service_requests.sla_warned_at` and `request_messages.internal` (default 0, so every existing message stays visible to the requester); `create_all` adds `attachments` and `chat_outbox`. Rehearsed on a copy of the real database on 2026-11-17: all rows and password hashes unchanged, second run does nothing. Restart the backend once after deploying so the upgrade runs.

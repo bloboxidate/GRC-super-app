@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from . import scope, workflow as wf
 from .auth import ASSIGNERS, AUDITOR, SPOC, WORKERS, User
 from .models import RequestMessage, ServiceRequest, as_utc
-from .schemas import RuleBrief, ServiceRequestOut, ServiceRequestSummary, SlaOut
+from .schemas import LabelBrief, RuleBrief, ServiceRequestOut, ServiceRequestSummary, SlaOut
 
 
 def load_options():
@@ -17,6 +17,7 @@ def load_options():
     return (
         selectinload(ServiceRequest.firewall_rules),
         selectinload(ServiceRequest.messages),
+        selectinload(ServiceRequest.labels),
         joinedload(ServiceRequest.assigned_spoc),
         joinedload(ServiceRequest.previous_spoc),
         joinedload(ServiceRequest.demand),
@@ -99,6 +100,9 @@ def _extras(req: ServiceRequest, now: datetime, viewer: User | None, read_only: 
         "last_message_role": last.author_role if last else None,
         "read_only": read_only,
         "updated_at": as_utc(req.updated_at),
+        # Labels are team-only, like internal notes. Always set here, so the row's own `labels` is never copied
+        # through to a requester by `model_validate`.
+        "labels": [LabelBrief.model_validate(l) for l in req.labels] if sees_internal_notes(req, viewer) else [],
     }
 
 

@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
+import LabelChips from "../components/LabelChips";
 import SlaChip from "../components/SlaChip";
 import StatusBadge from "../components/StatusBadge";
 import { dateTime, STATUS_LABELS, STATUS_ORDER } from "../lib/format";
-import type { RequestSummary, StaffMember } from "../types";
+import type { Label, RequestSummary, StaffMember } from "../types";
 
 export default function AllRequests() {
   const { can } = useAuth();
@@ -15,11 +16,14 @@ export default function AllRequests() {
   const [spoc, setSpoc] = useState(""); // "", "none" (unassigned) or a staff id
   const [q, setQ] = useState("");
   const [overdue, setOverdue] = useState(false);
+  const [labels, setLabels] = useState<Label[]>([]);
+  const [labelId, setLabelId] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     // Assigners get the full staff list; an auditor (read-only) gets the people seen in the results instead.
     if (can("assign")) api.staff().then(setStaff).catch(() => undefined);
+    api.labels().then(setLabels).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -36,6 +40,7 @@ export default function AllRequests() {
           spoc_id: spoc && spoc !== "none" ? Number(spoc) : undefined,
           q: q.trim() || undefined,
           overdue,
+          label_id: labelId ? Number(labelId) : undefined,
         })
         .then((r) => {
           setRows(r);
@@ -44,7 +49,7 @@ export default function AllRequests() {
         .catch((e: Error) => setError(e.message));
     }, 200);
     return () => window.clearTimeout(t);
-  }, [status, spoc, q, overdue]);
+  }, [status, spoc, q, overdue, labelId]);
 
   return (
     <main className="container wide">
@@ -78,6 +83,16 @@ export default function AllRequests() {
               </option>
             ))}
           </select>
+          {labels.length > 0 && (
+            <select aria-label="Label" value={labelId} onChange={(e) => setLabelId(e.target.value)}>
+              <option value="">All labels</option>
+              {labels.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {labels.some((o) => o.id !== l.id && o.name === l.name) ? `${l.name} (${l.demand.name})` : l.name}
+                </option>
+              ))}
+            </select>
+          )}
           <label className="toggle">
             <input type="checkbox" checked={overdue} onChange={(e) => setOverdue(e.target.checked)} />
             Overdue only
@@ -120,7 +135,10 @@ export default function AllRequests() {
                       {r.request_ref}
                     </Link>
                   </td>
-                  <td>{r.request_name}</td>
+                  <td>
+                    {r.request_name}
+                    <LabelChips labels={r.labels} />
+                  </td>
                   <td>{r.demand?.name ?? <span className="muted">-</span>}</td>
                   <td>{r.requester_name}</td>
                   <td>

@@ -221,7 +221,8 @@ def trends(
 
 # What counts as "acted on" for the weekly update. Reminders, overdue flags and SLA restarts are the system
 # talking, not someone working the project, so they do not count on their own.
-ACTION_KINDS = {"status_changed", "auto_hold", "assigned", "project_updated", "reopen_requested"}
+# Labels are team sorting metadata, so a label change alone does not make a project "acted on" that week.
+ACTION_KINDS = {"status_changed", "auto_hold", "auto_close", "assigned", "project_updated", "reopen_requested"}
 
 
 def acted_on_ids(db: Session, start: datetime, end: datetime) -> set[int]:

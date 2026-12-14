@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, String, Table, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -84,6 +84,35 @@ class Staff(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class Label(Base):
+    """A label the team puts on requests to sort and find them (for example "PCI" or "Vendor").
+
+    Labels belong to one demand type (the team): a demand manager creates labels for their own type, the manager for
+    any type, and a request can only carry labels of its own demand type. Labels are team-only: the requester never
+    sees them. A label is never deleted, only deactivated, so history stays intact; an inactive label stays on the
+    requests that already have it but cannot be added to others."""
+
+    __tablename__ = "labels"
+    __table_args__ = (UniqueConstraint("demand_id", "name_key", name="uq_labels_demand_name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    demand_id: Mapped[int] = mapped_column(ForeignKey("demands.id"), index=True)
+    name: Mapped[str] = mapped_column(String(40))
+    name_key: Mapped[str] = mapped_column(String(40))  # lower-case name: names are unique per type, ignoring case
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by_name: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    demand: Mapped[Demand] = relationship()
+
+
+request_labels = Table(
+    "request_labels", Base.metadata,
+    Column("request_id", ForeignKey("service_requests.id"), primary_key=True),
+    Column("label_id", ForeignKey("labels.id"), primary_key=True),
+)
+
+
 class ServiceRequest(Base):
     __tablename__ = "service_requests"
 
@@ -147,6 +176,7 @@ class ServiceRequest(Base):
     events: Mapped[list["RequestEvent"]] = relationship(
         back_populates="request", cascade="all, delete-orphan", order_by="RequestEvent.id"
     )
+    labels: Mapped[list[Label]] = relationship(secondary=request_labels, order_by=Label.name_key)
 
 
 class FirewallRule(Base):

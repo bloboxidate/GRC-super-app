@@ -223,6 +223,7 @@ MATRIX = [
     ("GET", "/api/reports/kpis", {"spoc", "demand_manager", "manager", "auditor"}),  # each sees their own slice
     ("GET", "/api/reports/trends", {"spoc", "demand_manager", "manager", "auditor"}),
     ("GET", "/api/reports/cxo", {"spoc", "demand_manager", "manager", "auditor"}),
+    ("GET", "/api/labels", {"spoc", "demand_manager", "manager", "auditor"}),
     ("GET", "/api/search?q=ab", {"requester", "spoc", "demand_manager", "manager", "auditor"}),
     ("GET", "/api/matrix/template", {"requester", "spoc", "demand_manager", "manager", "auditor"}),
 ]
@@ -240,6 +241,6 @@ def test_capabilities_by_role(env):
     caps = {n: env.client.get("/api/me", headers=bearer(n)).json()["capabilities"] for n in ("employee", "sara", "dina", "hana", "ivy")}
     assert caps["employee"] == []
     assert caps["sara"] == ["view_cxo", "view_stats", "work_projects"]
-    assert caps["dina"] == ["assign", "manage_users", "set_demand", "view_cxo", "view_stats", "work_projects"]
+    assert caps["dina"] == ["assign", "manage_labels", "manage_users", "set_demand", "view_cxo", "view_stats", "work_projects"]
     assert caps["ivy"] == ["audit_read", "view_cxo", "view_reports"]
-    assert caps["hana"] == ["assign", "manage_all_roles", "manage_users", "set_demand", "view_cxo", "view_reports", "work_projects"]
+    assert caps["hana"] == ["assign", "manage_all_roles", "manage_labels", "manage_users", "set_demand", "view_cxo", "view_reports", "work_projects"]
